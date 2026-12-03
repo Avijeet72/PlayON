@@ -17,23 +17,23 @@ const DEFAULT_SERVERS = [
         url: "https://raw.githubusercontent.com/Avijeet72/my-playlist/refs/heads/main/20-11-26.m3u"
     },
        {
-        name: "Server -Bypass",
+        name: "Server 2-Bypass",
         url: "https://raw.githubusercontent.com/Avijeet72/my-playlist/refs/heads/main/Tvchit.m3u"
     },
     {
-        name: "Server 2 - BDIX IPTV",
+        name: "Server 3 - BDIX IPTV",
         url: "https://raw.githubusercontent.com/saeidrahmanbd/BDIX-IPTV/main/IPTV-Playlist.m3u"
     },
     {
-        name: "Server 3 - BD IPTV",
+        name: "Server 4 - BD IPTV",
         url: "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u"
     },
     {
-        name: "Server 4 - FreeHunter",
+        name: "Server 5 - FreeHunter",
         url: "https://raw.githubusercontent.com/ahan443/FreeHunter/6818129ff8cae015282f65acbf25dce1b927d673/uyycbr.m3u"
     },
     {
-        name: "Server 5 - SHIPTV",
+        name: "Server 6 - SHIPTV",
         url: "https://raw.githubusercontent.com/shiptv75/SHIPTV/c7d7b3488ce6dc137d5a4d5f246fd4562cd4af2a/playlist.m3u"
     }
 ];
@@ -73,7 +73,7 @@ let channelList = [];
 let activeServerId = null;
 let currentChannelIndex = -1;
 let navigationChannelIndex = -1;
-let currentVideoMode = "fit";
+let currentVideoMode = "stretch";
 let navigationTimer = null;
 
 let playbackSession = 0;
