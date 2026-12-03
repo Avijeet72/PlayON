@@ -1784,7 +1784,7 @@ function setupSoundToggle() {
         }, 400);
     }
 
-    const hideTimer = setTimeout(hideSoundButton, 9000);
+   
 
     button.addEventListener("click", event => {
         event.preventDefault();
