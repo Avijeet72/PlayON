@@ -1016,15 +1016,6 @@ function tryNextFallback(session) {
 
     clearStartupTimer();
 
-    if (hls) {
-        hls.destroy();
-        hls = null;
-    }
-
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-
     if (fallbackQueue.length > 0) {
         const nextIndex = fallbackQueue.shift();
 
@@ -1041,6 +1032,15 @@ function tryNextFallback(session) {
             return;
         }
     }
+
+    if (hls) {
+        hls.destroy();
+        hls = null;
+    }
+
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
 
     channelName.textContent = "Stream unavailable";
 
@@ -1112,12 +1112,12 @@ mediaRecoveryUsed = false;;
     // Faster manifest connection
     manifestLoadingMaxRetry: 1,
     manifestLoadingRetryDelay: 500,
-    manifestLoadingTimeOut: 7000,
+    manifestLoadingTimeOut: 6000,
 
     // Faster quality-level loading
     levelLoadingMaxRetry: 1,
     levelLoadingRetryDelay: 500,
-    levelLoadingTimeOut: 7000,
+    levelLoadingTimeOut: 6000,
 
     // Faster segment recovery
     fragLoadingMaxRetry: 2,
@@ -1182,8 +1182,10 @@ mediaRecoveryUsed = false;;
             }
         });
 
-        player.loadSource(channel.url);
+        // Attach the video element first, then request the channel manifest.
+        // This avoids starting manifest work before the media element is ready.
         player.attachMedia(video);
+        player.loadSource(channel.url);
 
         video.addEventListener("playing", () => {
             onPlaybackStarted(session, player);
@@ -1917,6 +1919,11 @@ function initializePlayOn() {
 
     installNavigationCSS();
 
+    // Prepare the active video element for the next selected stream.
+    // This does not preload every channel or consume extra bandwidth.
+    video.preload = "auto";
+    video.playsInline = true;
+
     video.removeAttribute("controls");
 
 createCenterPlayButton();
@@ -2121,4 +2128,4 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializePlayOn);
 } else {
     initializePlayOn();
-    }
+}
