@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ==========================================
@@ -78,7 +79,6 @@ let navigationTimer = null;
 let playbackSession = 0;
 let fallbackQueue = [];
 let startupTimer = null;
-let latencyMonitorTimer = null;
 let networkRetryCount = 0;
 let mediaRecoveryUsed = false;
 let currentAttemptIndex = -1;
@@ -293,7 +293,7 @@ function createServerManager() {
                 type="text" placeholder="Playlist name (optional)">
 
             <label for="local-playlist-input" class="local-upload-label">
-                ï¼‹ Choose M3U / M3U8 File
+                ＋ Choose M3U / M3U8 File
             </label>
 
             <input id="local-playlist-input" type="file"
@@ -465,7 +465,7 @@ function renderServerList() {
 
         if (!isDefaultServer(server)) {
             const remove = document.createElement("button");
-            remove.textContent = "Ã—";
+            remove.textContent = "×";
             remove.type = "button";
             remove.className = "server-remove";
             remove.addEventListener("click", () => removeServer(server));
@@ -912,76 +912,6 @@ $("mobile-search-btn")?.addEventListener("click", focusChannelSearch);
 
 
 /* ==========================================
-   LIVE EDGE MONITOR
-   Shows HLS.js estimated distance from the
-   current playlist live edge. This is NOT
-   the provider-to-satellite broadcast delay.
-========================================== */
-
-function stopLatencyMonitor() {
-    if (latencyMonitorTimer) {
-        clearInterval(latencyMonitorTimer);
-        latencyMonitorTimer = null;
-    }
-
-    const badge = $("playon-latency-status");
-    if (badge) badge.style.display = "none";
-}
-
-function startLatencyMonitor(player, session) {
-    stopLatencyMonitor();
-
-    let badge = $("playon-latency-status");
-
-    if (!badge) {
-        badge = document.createElement("div");
-        badge.id = "playon-latency-status";
-        badge.setAttribute("aria-live", "polite");
-
-        badge.style.cssText = `
-            position: absolute;
-            top: 14px;
-            left: 14px;
-            z-index: 210;
-            padding: 7px 10px;
-            border-radius: 7px;
-            background: rgba(0,0,0,.78);
-            border: 1px solid rgba(255,255,255,.2);
-            color: #fff;
-            font: 600 12px/1.2 Inter, Arial, sans-serif;
-            pointer-events: none;
-            display: block;
-        `;
-
-        videoContainer.appendChild(badge);
-    }
-
-    badge.style.display = "block";
-
-    const update = () => {
-        if (session !== playbackSession || hls !== player) {
-            stopLatencyMonitor();
-            return;
-        }
-
-        const latency = Number(player.latency);
-        const target = Number(player.targetLatency);
-
-        if (Number.isFinite(latency) && latency > 0) {
-            badge.textContent = Number.isFinite(target) && target > 0
-                ? `LIVE EDGE ${latency.toFixed(1)}s Â· TARGET ${target.toFixed(1)}s`
-                : `LIVE EDGE ${latency.toFixed(1)}s`;
-        } else {
-            badge.textContent = "LIVE EDGE Â· Measuringâ€¦";
-        }
-    };
-
-    update();
-    latencyMonitorTimer = setInterval(update, 2000);
-}
-
-
-/* ==========================================
    SMART AUTO FALLBACK
 ========================================== */
 
@@ -1087,8 +1017,6 @@ function tryNextFallback(session) {
 
     clearStartupTimer();
 
-    stopLatencyMonitor();
-
     if (hls) {
         hls.destroy();
         hls = null;
@@ -1148,8 +1076,6 @@ mediaRecoveryUsed = false;;
     renderChannels();
     updateChannelCount();
 
-    stopLatencyMonitor();
-
     if (hls) {
         hls.destroy();
         hls = null;
@@ -1172,17 +1098,11 @@ mediaRecoveryUsed = false;;
     maxBufferSize: 20 * 1000 * 1000,
     backBufferLength: 5,
 
-    // Low-latency live settings.
-    // LL-HLS partial-segment loading is used only when
-    // the origin playlist/server actually supports it.
-    // Keep a 2-segment sync target for stability; lowering
-    // it further can cause stalls on ordinary HLS streams.
-    lowLatencyMode: true,
+    // Live stream settings
+    lowLatencyMode: false,
     liveSyncDurationCount: 2,
     liveMaxLatencyDurationCount: 6,
-
-    // Gently catch up when slightly behind the live edge.
-    maxLiveSyncPlaybackRate: 1.05,
+    maxLiveSyncPlaybackRate: 1.2,
 
     // Faster manifest connection
     manifestLoadingMaxRetry: 1,
@@ -1206,7 +1126,6 @@ mediaRecoveryUsed = false;;
 });
 
         hls = player;
-        startLatencyMonitor(player, session);
 
         player.on(Hls.Events.MANIFEST_PARSED, () => {
             if (session !== playbackSession || hls !== player) return;
@@ -1327,8 +1246,6 @@ function playChannel(index) {
 
 function stopPlayer() {
     cancelFallback();
-
-    stopLatencyMonitor();
 
     if (hls) {
         hls.destroy();
@@ -1580,7 +1497,7 @@ function updateCenterPlayButton() {
     const button = $("center-play-btn");
     if (!button) return;
 
-    button.textContent = video.paused ? "â–¶" : "â…¡";
+    button.textContent = video.paused ? "▶" : "Ⅱ";
 
     button.setAttribute(
         "aria-label",
@@ -1851,7 +1768,7 @@ function setupSoundToggle() {
         transition: opacity .4s ease;
     `;
 
-    button.textContent = "ðŸ”‡ Sound Off";
+    button.textContent = "🔇 Sound Off";
 
     let hidden = false;
 
