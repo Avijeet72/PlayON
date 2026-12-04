@@ -1502,7 +1502,7 @@ function updateCenterPlayButton() {
     const button = $("center-play-btn");
     if (!button) return;
 
-    button.textContent = video.paused ? "â–¶" : "â…¡";
+    button.textContent = video.paused ? "\u25B6" : "\u2161";
 
     button.setAttribute(
         "aria-label",
@@ -1773,7 +1773,7 @@ function setupSoundToggle() {
         transition: opacity .4s ease;
     `;
 
-    button.textContent = "ðŸ”‡ Sound Off";
+    button.textContent = "\u{1F507} Sound Off";
 
     let hidden = false;
 
@@ -2121,4 +2121,4 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializePlayOn);
 } else {
     initializePlayOn();
-               }
+    }
