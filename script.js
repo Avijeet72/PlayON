@@ -1091,23 +1091,22 @@ mediaRecoveryUsed = false;;
         const player = new Hls({
     startPosition: -1,
 
-    // Buffer optimization
-    maxBufferLength: 10,
-    maxMaxBufferLength: 20,
-    maxBufferSize: 20 * 1000 * 1000,
-    backBufferLength: 5,
+    // Stability-first buffer settings.
+    // Keep a larger forward buffer to reduce brief playback stalls.
+    maxBufferLength: 30,
+    maxMaxBufferLength: 60,
+    maxBufferSize: 60 * 1000 * 1000,
+    backBufferLength: 30,
 
-    // Low-latency live settings.
-    // LL-HLS partial-segment loading is used only when
-    // the origin playlist/server actually supports it.
-    // Aim for one 9-second segment behind live on this stream.
-    // If playback stalls, restore counts to 2 and 6.
+    // Stay a safer distance from the live edge.
+    // A very small live buffer can cause repeated micro-stalls.
+    // Actual live delay depends on the stream server and segment size.
     lowLatencyMode: true,
-    liveSyncDurationCount: 1,
-    liveMaxLatencyDurationCount: 3,
+    liveSyncDurationCount: 3,
+    liveMaxLatencyDurationCount: 8,
 
-    // Gently catch up when slightly behind the live edge.
-    maxLiveSyncPlaybackRate: 1.05,
+    // Gentle catch-up without noticeably speeding up playback.
+    maxLiveSyncPlaybackRate: 1.03,
 
     // Faster manifest connection
     manifestLoadingMaxRetry: 1,
