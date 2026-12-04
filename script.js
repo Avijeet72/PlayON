@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ==========================================
@@ -293,7 +292,7 @@ function createServerManager() {
                 type="text" placeholder="Playlist name (optional)">
 
             <label for="local-playlist-input" class="local-upload-label">
-                ＋ Choose M3U / M3U8 File
+                ï¼‹ Choose M3U / M3U8 File
             </label>
 
             <input id="local-playlist-input" type="file"
@@ -465,7 +464,7 @@ function renderServerList() {
 
         if (!isDefaultServer(server)) {
             const remove = document.createElement("button");
-            remove.textContent = "×";
+            remove.textContent = "Ã—";
             remove.type = "button";
             remove.className = "server-remove";
             remove.addEventListener("click", () => removeServer(server));
@@ -1098,11 +1097,17 @@ mediaRecoveryUsed = false;;
     maxBufferSize: 20 * 1000 * 1000,
     backBufferLength: 5,
 
-    // Live stream settings
-    lowLatencyMode: false,
-    liveSyncDurationCount: 2,
-    liveMaxLatencyDurationCount: 6,
-    maxLiveSyncPlaybackRate: 1.2,
+    // Low-latency live settings.
+    // LL-HLS partial-segment loading is used only when
+    // the origin playlist/server actually supports it.
+    // Aim for one 9-second segment behind live on this stream.
+    // If playback stalls, restore counts to 2 and 6.
+    lowLatencyMode: true,
+    liveSyncDurationCount: 1,
+    liveMaxLatencyDurationCount: 3,
+
+    // Gently catch up when slightly behind the live edge.
+    maxLiveSyncPlaybackRate: 1.05,
 
     // Faster manifest connection
     manifestLoadingMaxRetry: 1,
@@ -1497,7 +1502,7 @@ function updateCenterPlayButton() {
     const button = $("center-play-btn");
     if (!button) return;
 
-    button.textContent = video.paused ? "▶" : "Ⅱ";
+    button.textContent = video.paused ? "â–¶" : "â…¡";
 
     button.setAttribute(
         "aria-label",
@@ -1768,7 +1773,7 @@ function setupSoundToggle() {
         transition: opacity .4s ease;
     `;
 
-    button.textContent = "🔇 Sound Off";
+    button.textContent = "ðŸ”‡ Sound Off";
 
     let hidden = false;
 
@@ -2116,4 +2121,4 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializePlayOn);
 } else {
     initializePlayOn();
-}
+               }
