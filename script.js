@@ -72,6 +72,7 @@ const searchStatus = $("search-status");
 const clearSearchButton = $("clear-search");
 
 let hls = null;
+let mpegtsPlayer = null;
 let servers = [];
 let channelList = [];
 let activeServerId = null;
@@ -203,7 +204,7 @@ function ensureDefaultServers(saved) {
         id: s.id || makeId(),
         name: s.name || "My Server",
         url: s.url,
-        type: s.type === "file" ? "file" : "url"
+        type: s.type === "file" ? "file" : (s.type === "stream" || isLikelyDirectStreamURL(s.url)) ? "stream" : "url"
     }));
 
     const defaults = DEFAULT_SERVERS.map((item, index) => {
@@ -285,7 +286,7 @@ function createServerManager() {
                 type="text" placeholder="Server name" required>
 
             <input id="server-url-input"
-                type="url" placeholder="Paste M3U playlist URL" required>
+                type="url" placeholder="Paste M3U playlist or direct stream URL" required>
 
             <button type="submit" class="load-btn">+ Add Server</button>
         </form>
@@ -315,7 +316,7 @@ function createServerManager() {
         <div id="server-list"></div>
 
         <p class="server-hint">
-            Five default servers included. Add unlimited playlists.
+            Add M3U playlists or direct stream URLs (including .ts).
         </p>
     `;
 
@@ -343,7 +344,7 @@ function createServerManager() {
                 id: makeId(),
                 name,
                 url: parsed.href,
-                type: "url"
+                type: isLikelyDirectStreamURL(parsed.href) ? "stream" : "url"
             };
 
             servers.push(server);
@@ -453,7 +454,9 @@ function renderServerList() {
         const type = document.createElement("small");
         type.textContent = server.type === "file"
             ? "Local Playlist"
-            : `Server ${index + 1}`;
+            : server.type === "stream"
+                ? "Direct Stream"
+                : `Playlist Server ${index + 1}`;
 
         info.append(name, type);
 
@@ -588,6 +591,49 @@ function renderServerTabs() {
 
 
 /* ==========================================
+   STREAM URL DETECTION
+========================================== */
+
+function getStreamKind(url) {
+    try {
+        const parsed = new URL(url);
+        const path = parsed.pathname.toLowerCase();
+
+        if (/\.m3u8?$/.test(path)) return "hls";
+        if (/\.ts$/.test(path)) return "mpegts";
+        if (/\.mpd$/.test(path)) return "dash";
+        if (/\.(mp4|m4v|webm|ogv|ogg|mov)$/.test(path)) return "native";
+
+        return "auto";
+    } catch {
+        return "auto";
+    }
+}
+
+function isLikelyDirectStreamURL(url) {
+    return ["mpegts", "native"].includes(getStreamKind(url));
+}
+
+function destroyPlaybackEngines() {
+    if (hls) {
+        try { hls.destroy(); } catch (error) { console.warn(error); }
+        hls = null;
+    }
+
+    if (mpegtsPlayer) {
+        try {
+            mpegtsPlayer.pause();
+            mpegtsPlayer.unload();
+            mpegtsPlayer.detachMediaElement();
+            mpegtsPlayer.destroy();
+        } catch (error) {
+            console.warn("PlayON: MPEG-TS cleanup error:", error);
+        }
+        mpegtsPlayer = null;
+    }
+}
+
+/* ==========================================
    M3U PARSER
 ========================================== */
 
@@ -673,6 +719,41 @@ async function loadOneServer(server, activate = false) {
 
         let data;
         let playlistURL = server.url;
+
+        if (server.type === "stream") {
+            const directChannel = {
+                id: makeId(),
+                name: server.name,
+                url: server.url,
+                logo: "",
+                server: server.name,
+                serverId: server.id
+            };
+
+            channelList = channelList.filter(c => c.serverId !== server.id);
+            channelList.push(directChannel);
+
+            if (activate) {
+                if (playing && playing.serverId !== server.id) {
+                    stopPlayer();
+                    currentChannelIndex = -1;
+                }
+                activeServerId = server.id;
+                searchInput.value = "";
+                updateClearButton();
+            }
+
+            renderServerTabs();
+            renderChannels();
+            updateChannelCount();
+            console.info(`${server.name}: direct stream added`);
+
+            if (activate) {
+                const directIndex = channelList.findIndex(c => c.id === directChannel.id);
+                if (directIndex >= 0) playChannel(directIndex);
+            }
+            return;
+        }
 
         if (server.type === "file") {
             const saved = await getLocalPlaylist(server.id);
@@ -1002,7 +1083,7 @@ function startFallbackTimer(session) {
 
 function onPlaybackStarted(session, player) {
     if (session !== playbackSession) return;
-    if (player && hls !== player) return;
+    if (player && hls !== player && mpegtsPlayer !== player) return;
 
     clearStartupTimer();
 
@@ -1038,10 +1119,7 @@ function tryNextFallback(session) {
         }
     }
 
-    if (hls) {
-        hls.destroy();
-        hls = null;
-    }
+    destroyPlaybackEngines();
 
     video.pause();
     video.removeAttribute("src");
@@ -1080,10 +1158,7 @@ mediaRecoveryUsed = false;;
     renderChannels();
     updateChannelCount();
 
-    if (hls) {
-        hls.destroy();
-        hls = null;
-    }
+    destroyPlaybackEngines();
 
     video.pause();
     video.removeAttribute("src");
@@ -1091,7 +1166,50 @@ mediaRecoveryUsed = false;;
 
     startFallbackTimer(session);
 
-    if (window.Hls && Hls.isSupported()) {
+    const streamKind = getStreamKind(channel.url);
+
+    if (streamKind === "mpegts") {
+        if (window.mpegts && mpegts.isSupported()) {
+            const player = mpegts.createPlayer(
+                {
+                    type: "mpegts",
+                    isLive: true,
+                    url: channel.url
+                },
+                {
+                    enableWorker: true,
+                    enableStashBuffer: true,
+                    stashInitialSize: 128 * 1024,
+                    liveBufferLatencyChasing: true,
+                    liveBufferLatencyMaxLatency: 1.5,
+                    liveBufferLatencyMinRemain: 0.3
+                }
+            );
+
+            mpegtsPlayer = player;
+            player.on(mpegts.Events.ERROR, (type, detail, info) => {
+                if (session !== playbackSession || mpegtsPlayer !== player) return;
+                console.warn("PlayON MPEG-TS error:", type, detail, info || "");
+                tryNextFallback(session);
+            });
+
+            player.attachMediaElement(video);
+            player.load();
+            player.play().catch(error => {
+                console.warn("MPEG-TS playback request failed:", error);
+                // The media error event or startup timeout will decide fallback.
+            });
+
+            video.addEventListener("playing", () => {
+                onPlaybackStarted(session, player);
+            }, { once: true });
+
+        } else {
+            console.warn("MPEG-TS playback is not supported in this browser.");
+            tryNextFallback(session);
+        }
+
+    } else if (streamKind === "hls" && window.Hls && Hls.isSupported()) {
 
         const player = new Hls({
     startPosition: -1,
@@ -1196,7 +1314,8 @@ mediaRecoveryUsed = false;;
         }, { once: true });
 
     } else {
-
+        // Safari and compatible browsers can play HLS natively.
+        // Other direct media URLs use the browser's native media pipeline.
         video.src = channel.url;
 
         video.addEventListener("loadedmetadata", () => {
@@ -1258,10 +1377,7 @@ function playChannel(index) {
 function stopPlayer() {
     cancelFallback();
 
-    if (hls) {
-        hls.destroy();
-        hls = null;
-    }
+    destroyPlaybackEngines();
 
     video.pause();
     video.removeAttribute("src");
