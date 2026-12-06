@@ -1730,17 +1730,6 @@ function unlockScreenOrientation() {
 }
 
 
-function unlockScreenOrientation() {
-    if (screen.orientation?.unlock) {
-        try {
-            screen.orientation.unlock();
-        } catch (error) {
-            console.warn(error);
-        }
-    }
-}
-
-
 
 /* ==========================================
    PLAYER NAVIGATION AUTO HIDE
