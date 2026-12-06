@@ -332,3 +332,27 @@ button:focus-visible {
 .player-shell button {
     scroll-margin: 8px;
 }
+
+
+/* ==========================================
+   PLAYON REMOTE CONTROL UI
+========================================== */
+#playon-remote-connect{margin-left:auto;padding:9px 13px;border:1px solid #20d68b;border-radius:8px;background:rgba(32,214,139,.12);color:#eafff5;font-size:12px;font-weight:800;white-space:nowrap}
+#playon-remote-connect:hover{background:rgba(32,214,139,.22)}
+#playon-remote-modal{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:18px;background:rgba(0,0,0,.78);backdrop-filter:blur(8px)}
+.playon-remote-card{position:relative;width:min(100%,390px);padding:25px 22px 20px;border:1px solid #343a47;border-radius:18px;background:#151820;color:#f5f6fa;text-align:center;box-shadow:0 20px 70px rgba(0,0,0,.55)}
+.playon-remote-close{position:absolute;right:12px;top:9px;border:0;background:transparent;color:#aeb3c0;font-size:27px}
+.playon-remote-eyebrow{color:#20d68b;font-size:10px;font-weight:900;letter-spacing:2px}
+.playon-remote-card h2{margin:8px 0;font-size:22px}
+.playon-remote-help{margin:0 auto 17px;max-width:290px;color:#aeb3c0;font-size:12px;line-height:1.55}
+.playon-remote-qr{display:grid;place-items:center;width:210px;height:210px;margin:0 auto 15px;padding:10px;border-radius:12px;background:#fff}
+.playon-remote-qr img{max-width:190px;max-height:190px}
+.playon-remote-qr a{color:#111;font-size:12px}
+.playon-remote-pin-label{color:#aeb3c0;font-size:10px;font-weight:800;letter-spacing:2px}
+.playon-remote-pin{margin:5px 0 10px;color:#20d68b;font-size:30px;font-weight:900;letter-spacing:8px}
+.playon-remote-status{padding:10px;border-radius:8px;background:#20242e;color:#d9f9e9;font-size:12px}
+.playon-remote-stop{width:100%;margin-top:12px;padding:11px;border:1px solid #67313a;border-radius:8px;background:#3a2026;color:#fff;font-weight:800}
+.playon-remote-security{margin-top:12px;color:#858b98;font-size:10px;line-height:1.5}
+#playon-remote-toast{position:fixed;left:50%;bottom:24px;z-index:1000001;max-width:90vw;transform:translate(-50%,20px);padding:11px 16px;border:1px solid #3a4050;border-radius:9px;background:#191d26;color:#fff;font-size:12px;opacity:0;pointer-events:none;transition:.2s}
+#playon-remote-toast.visible{opacity:1;transform:translate(-50%,0)}
+@media(max-width:700px){#playon-remote-connect{padding:6px 7px;font-size:9px;margin-left:0}.playon-remote-card{padding:23px 15px 16px}.playon-remote-card h2{font-size:19px}}
