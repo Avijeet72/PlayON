@@ -1596,11 +1596,13 @@ function isPlayerFullscreen() {
     );
 }
 
+
 function showFullscreenApproval() {
     document.getElementById("playon-fullscreen-approval")?.remove();
 
     const overlay = document.createElement("div");
     overlay.id = "playon-fullscreen-approval";
+    overlay.tabIndex = -1;
 
     Object.assign(overlay.style, {
         position: "fixed",
@@ -1636,18 +1638,44 @@ function showFullscreenApproval() {
         background: "#e50914",
         border: "none",
         borderRadius: "12px",
-        cursor: "pointer"
+        cursor: "pointer",
+        outline: "3px solid #fff",
+        outlineOffset: "4px"
     });
 
-    button.addEventListener("click", async () => {
+    let approvalStarted = false;
+
+    async function approveFullscreen() {
+        if (approvalStarted) return;
+        approvalStarted = true;
+
         overlay.remove();
-        await enterPlayerFullscreen();
-        publishPlayONRemoteState();
+
+        try {
+            await enterPlayerFullscreen();
+            publishPlayONRemoteState();
+        } catch (error) {
+            console.error("Fullscreen approval failed:", error);
+        }
+    }
+
+    button.addEventListener("click", approveFullscreen);
+
+    // Keyboard support
+    overlay.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            approveFullscreen();
+        }
     });
 
     overlay.append(message, button);
     document.body.appendChild(overlay);
+
+    // Automatically focus the approval button
+    button.focus();
 }
+
 
 async function enterPlayerFullscreen() {
     try {
