@@ -1,4 +1,3 @@
-
 "use strict";
 
 /* ==========================================
@@ -24,20 +23,16 @@ const DEFAULT_SERVERS = [
         name: "Server 3 - BDIX IPTV",
         url: "https://raw.githubusercontent.com/saeidrahmanbd/BDIX-IPTV/main/IPTV-Playlist.m3u"
     },
-   {
-        name: "Server 4 - Cartoon",
-        url: "https://raw.githubusercontent.com/Avijeet72/my-playlist/refs/heads/main/Eitv-cartoon.m3u"
-    },
     {
-        name: "Server 5 - BD IPTV",
+        name: "Server 4 - BD IPTV",
         url: "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u"
     },
     {
-        name: "Server 6 - FreeHunter",
+        name: "Server 5 - FreeHunter",
         url: "https://raw.githubusercontent.com/ahan443/FreeHunter/6818129ff8cae015282f65acbf25dce1b927d673/uyycbr.m3u"
     },
     {
-        name: "Server 7 - SHIPTV",
+        name: "Server 6 - SHIPTV",
         url: "https://raw.githubusercontent.com/shiptv75/SHIPTV/c7d7b3488ce6dc137d5a4d5f246fd4562cd4af2a/playlist.m3u"
     }
 ];
@@ -47,8 +42,9 @@ const PROXY_URL =
 
 const STORAGE_KEY = "playon_servers_v1";
 const FILE_DB_NAME = "playon_local_playlists";
-const FILE_DB_VERSION = 1;
+const FILE_DB_VERSION = 2;
 const FILE_STORE_NAME = "playlists";
+const PLAYLIST_CACHE_STORE = "playlist_cache";
 
 const OLD_IPTV_ORG_URL =
     "https://iptv-org.github.io/iptv/index.m3u";
@@ -115,6 +111,13 @@ function openPlaylistDB() {
 
             if (!db.objectStoreNames.contains(FILE_STORE_NAME)) {
                 db.createObjectStore(FILE_STORE_NAME, {
+                    keyPath: "id"
+                });
+            }
+
+            // Keep remote playlist snapshots separately from uploaded files.
+            if (!db.objectStoreNames.contains(PLAYLIST_CACHE_STORE)) {
+                db.createObjectStore(PLAYLIST_CACHE_STORE, {
                     keyPath: "id"
                 });
             }
@@ -188,6 +191,61 @@ async function deleteLocalPlaylist(id) {
             reject(tx.error);
         };
     });
+}
+
+/* ==========================================
+   REMOTE PLAYLIST CACHE
+========================================== */
+
+async function savePlaylistCache(serverId, content, playlistURL) {
+    if (!serverId || typeof content !== "string" ||
+        !content.includes("#EXTM3U")) return;
+
+    let db;
+    try {
+        db = await openPlaylistDB();
+
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(PLAYLIST_CACHE_STORE, "readwrite");
+            tx.objectStore(PLAYLIST_CACHE_STORE).put({
+                id: serverId,
+                content,
+                playlistURL,
+                updatedAt: Date.now()
+            });
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    } catch (error) {
+        // Cache is an optimization. A quota/private-mode error must not
+        // prevent normal live playback.
+        console.warn("PlayON: Playlist cache could not be saved:", error);
+    } finally {
+        db?.close();
+    }
+}
+
+async function getPlaylistCache(serverId) {
+    let db;
+    try {
+        db = await openPlaylistDB();
+
+        return await new Promise((resolve, reject) => {
+            const request = db
+                .transaction(PLAYLIST_CACHE_STORE, "readonly")
+                .objectStore(PLAYLIST_CACHE_STORE)
+                .get(serverId);
+
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error);
+        });
+    } catch (error) {
+        console.warn("PlayON: Playlist cache unavailable:", error);
+        return null;
+    } finally {
+        db?.close();
+    }
 }
 
 
@@ -758,6 +816,11 @@ async function loadOneServer(server, activate = false, silent = false) {
             throw new Error("Invalid M3U playlist.");
         }
 
+        // Store a fresh remote snapshot for the next visit.
+        if (server.type !== "file") {
+            void savePlaylistCache(server.id, data, playlistURL);
+        }
+
         const parsed = parseM3U(data, playlistURL, server);
 
         channelList = channelList.filter(c => c.serverId !== server.id);
@@ -818,8 +881,42 @@ async function loadAllServers() {
     const primary = servers.find(server => server.id === selectedId) || servers[0];
 
     try {
-        // Load the selected playlist first so the first channel can start
-        // without waiting for every secondary source.
+        // INSTANT START: use the last saved playlist snapshot immediately.
+        // The network refresh below still runs on every visit.
+        if (primary && primary.type !== "file") {
+            const cached = await getPlaylistCache(primary.id);
+
+            if (cached?.content?.includes("#EXTM3U")) {
+                const cachedBase = cached.playlistURL || primary.url;
+                const cachedChannels = parseM3U(cached.content, cachedBase, primary);
+
+                if (cachedChannels.length) {
+                    channelList = channelList.filter(c => c.serverId !== primary.id);
+                    channelList.push(...cachedChannels);
+                    activeServerId = primary.id;
+
+                    renderServerList();
+                    renderServerTabs();
+                    renderChannels();
+                    updateChannelCount();
+
+                    const cachedFirst = getActiveChannels()[0];
+                    if (currentChannelIndex === -1 && cachedFirst) {
+                        video.muted = true;
+                        video.autoplay = true;
+                        video.playsInline = true;
+                        playChannel(cachedFirst.index);
+                    }
+
+                    console.info(
+                        `PlayON: Instant startup from cached playlist (${cachedChannels.length} channels).`
+                    );
+                }
+            }
+        }
+
+        // Refresh the primary playlist in the background/foreground path.
+        // A cached stream already playing is not restarted unnecessarily.
         if (primary) {
             await loadOneServer(primary, false, false);
         }
@@ -2265,4 +2362,4 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializePlayOn);
 } else {
     initializePlayOn();
-}
+                  }
