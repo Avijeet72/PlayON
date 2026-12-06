@@ -1579,22 +1579,6 @@ function setVideoMode(mode) {
     $("fit-btn")?.classList.toggle("active", mode === "fit");
     $("stretch-btn")?.classList.toggle("active", mode === "stretch");
 }
-
-
-/* ==========================================
-   CUSTOM PLAYER FULLSCREEN
-========================================== */
-
-function isPlayerFullscreen() {
-    return (
-        document.fullscreenElement === playerShell ||
-        document.webkitFullscreenElement === playerShell ||
-        playerShell.matches(":fullscreen") ||
-        playerShell.matches(":-webkit-full-screen")
-    );
-}
-
-
 /* ==========================================
    CUSTOM PLAYER FULLSCREEN — FIXED
 ========================================== */
