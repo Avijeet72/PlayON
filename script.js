@@ -1612,6 +1612,59 @@ function isPlayerFullscreen() {
     );
 }
 
+function showFullscreenApproval() {
+    document.getElementById("playon-fullscreen-approval")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "playon-fullscreen-approval";
+
+    Object.assign(overlay.style, {
+        position: "fixed",
+        inset: "0",
+        zIndex: "999999",
+        background: "rgba(0,0,0,0.92)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexDirection: "column",
+        gap: "18px",
+        padding: "20px"
+    });
+
+    const message = document.createElement("div");
+    message.textContent = "PlayON Remote wants to enter fullscreen";
+
+    Object.assign(message.style, {
+        color: "#fff",
+        fontSize: "18px",
+        textAlign: "center"
+    });
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "ENTER FULLSCREEN";
+
+    Object.assign(button.style, {
+        padding: "18px 32px",
+        fontSize: "18px",
+        fontWeight: "bold",
+        color: "#fff",
+        background: "#e50914",
+        border: "none",
+        borderRadius: "12px",
+        cursor: "pointer"
+    });
+
+    button.addEventListener("click", async () => {
+        overlay.remove();
+        await enterPlayerFullscreen();
+        publishPlayONRemoteState();
+    });
+
+    overlay.append(message, button);
+    document.body.appendChild(overlay);
+}
+
 async function enterPlayerFullscreen() {
     try {
         if (isPlayerFullscreen()) {
@@ -2406,6 +2459,7 @@ async function startPlayONRemote() {
     }
 }
 
+
 function handlePlayONRemoteCommand(message) {
     const action = message.action;
 
@@ -2413,63 +2467,109 @@ function handlePlayONRemoteCommand(message) {
         case "next":
             nextChannel();
             break;
+
         case "previous":
             previousChannel();
             break;
+
         case "play":
-            video.play().catch(() => playONRemoteToast("Press Play on the player once"));
+            video.play().catch(() =>
+                playONRemoteToast("Press Play on the player once")
+            );
             break;
+
         case "pause":
             video.pause();
             break;
+
         case "toggle":
-            if (video.paused) video.play().catch(() => {});
-            else video.pause();
+            if (video.paused) {
+                video.play().catch(() => {});
+            } else {
+                video.pause();
+            }
             break;
+
         case "mute":
             video.muted = true;
             break;
+
         case "unmute":
             video.muted = false;
             break;
+
         case "volumeUp":
-            video.volume = Math.min(1, Math.round((video.volume + 0.05) * 100) / 100);
+            video.volume = Math.min(
+                1,
+                Math.round((video.volume + 0.05) * 100) / 100
+            );
             break;
+
         case "volumeDown":
-            video.volume = Math.max(0, Math.round((video.volume - 0.05) * 100) / 100);
+            video.volume = Math.max(
+                0,
+                Math.round((video.volume - 0.05) * 100) / 100
+            );
             break;
+
         case "setVolume":
             if (Number.isFinite(message.value)) {
-                video.volume = Math.max(0, Math.min(1, message.value));
+                video.volume = Math.max(
+                    0,
+                    Math.min(1, message.value)
+                );
             }
             break;
+
         case "playIndex":
-            if (Number.isInteger(message.index) &&
-                message.index >= 0 && message.index < channelList.length) {
+            if (
+                Number.isInteger(message.index) &&
+                message.index >= 0 &&
+                message.index < channelList.length
+            ) {
                 playChannel(message.index);
             }
             break;
+
         case "searchChannels": {
-            const query = String(message.query || "").trim().toLowerCase().slice(0, 80);
+            const query = String(message.query || "")
+                .trim()
+                .toLowerCase()
+                .slice(0, 80);
+
             const results = getActiveChannels()
-                .filter(item => item.name.toLowerCase().includes(query))
+                .filter(item =>
+                    item.name.toLowerCase().includes(query)
+                )
                 .slice(0, 40)
-                .map(item => ({ index: item.index, name: item.name }));
-            playONRemoteSend({ type: "channelResults", results, query });
+                .map(item => ({
+                    index: item.index,
+                    name: item.name
+                }));
+
+            playONRemoteSend({
+                type: "channelResults",
+                results,
+                query
+            });
             return;
         }
+
         case "fullscreen":
-            // Browsers may reject fullscreen requests without a local user gesture.
-            enterPlayerFullscreen().catch(() => {});
-            setTimeout(() => {
-                if (!isPlayerFullscreen()) {
-                    playONRemoteToast("For security, tap Full Screen on the TV/PC once");
-                }
-            }, 500);
+            if (isPlayerFullscreen()) {
+                enterPlayerFullscreen().catch(() => {});
+            } else {
+                showFullscreenApproval();
+            }
             break;
+
         case "disconnect":
-            playONRemoteSocket?.close(1000, "Remote requested disconnect");
+            playONRemoteSocket?.close(
+                1000,
+                "Remote requested disconnect"
+            );
             break;
+
         default:
             return;
     }
@@ -2477,6 +2577,7 @@ function handlePlayONRemoteCommand(message) {
     showPlayerNavigation();
     setTimeout(publishPlayONRemoteState, 250);
 }
+
 
 function setupPlayONRemote() {
     const topbar = document.querySelector(".topbar");
