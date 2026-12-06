@@ -19,25 +19,20 @@ const DEFAULT_SERVERS = [
         name: "Server 2-Bypass",
         url: "https://raw.githubusercontent.com/Avijeet72/my-playlist/refs/heads/main/Tvchit.m3u"
     },
-
-   {
-        name: "Server 3-Auto-Update",
-        url: "https://raw.githubusercontent.com/Avijeet72/my-playlist/refs/heads/main/03-10-26_Link-1.m3u"
-    },
     {
-        name: "Server 4 - BDIX IPTV",
+        name: "Server 3 - BDIX IPTV",
         url: "https://raw.githubusercontent.com/saeidrahmanbd/BDIX-IPTV/main/IPTV-Playlist.m3u"
     },
     {
-        name: "Server 5 - BD IPTV",
+        name: "Server 4 - BD IPTV",
         url: "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u"
     },
     {
-        name: "Server 6 - FreeHunter",
+        name: "Server 5 - FreeHunter",
         url: "https://raw.githubusercontent.com/ahan443/FreeHunter/6818129ff8cae015282f65acbf25dce1b927d673/uyycbr.m3u"
     },
     {
-        name: "Server 7 - SHIPTV",
+        name: "Server 6 - SHIPTV",
         url: "https://raw.githubusercontent.com/shiptv75/SHIPTV/c7d7b3488ce6dc137d5a4d5f246fd4562cd4af2a/playlist.m3u"
     }
 ];
@@ -72,7 +67,6 @@ const searchStatus = $("search-status");
 const clearSearchButton = $("clear-search");
 
 let hls = null;
-let mpegtsPlayer = null;
 let servers = [];
 let channelList = [];
 let activeServerId = null;
@@ -204,7 +198,7 @@ function ensureDefaultServers(saved) {
         id: s.id || makeId(),
         name: s.name || "My Server",
         url: s.url,
-        type: s.type === "file" ? "file" : (s.type === "stream" || isLikelyDirectStreamURL(s.url)) ? "stream" : "url"
+        type: s.type === "file" ? "file" : "url"
     }));
 
     const defaults = DEFAULT_SERVERS.map((item, index) => {
@@ -286,7 +280,7 @@ function createServerManager() {
                 type="text" placeholder="Server name" required>
 
             <input id="server-url-input"
-                type="url" placeholder="Paste M3U playlist or direct stream URL" required>
+                type="url" placeholder="Paste M3U playlist URL" required>
 
             <button type="submit" class="load-btn">+ Add Server</button>
         </form>
@@ -298,7 +292,7 @@ function createServerManager() {
                 type="text" placeholder="Playlist name (optional)">
 
             <label for="local-playlist-input" class="local-upload-label">
-                ï¼‹ Choose M3U / M3U8 File
+                ＋ Choose M3U / M3U8 File
             </label>
 
             <input id="local-playlist-input" type="file"
@@ -316,7 +310,7 @@ function createServerManager() {
         <div id="server-list"></div>
 
         <p class="server-hint">
-            Add M3U playlists or direct stream URLs (including .ts).
+            Five default servers included. Add unlimited playlists.
         </p>
     `;
 
@@ -344,7 +338,7 @@ function createServerManager() {
                 id: makeId(),
                 name,
                 url: parsed.href,
-                type: isLikelyDirectStreamURL(parsed.href) ? "stream" : "url"
+                type: "url"
             };
 
             servers.push(server);
@@ -454,9 +448,7 @@ function renderServerList() {
         const type = document.createElement("small");
         type.textContent = server.type === "file"
             ? "Local Playlist"
-            : server.type === "stream"
-                ? "Direct Stream"
-                : `Playlist Server ${index + 1}`;
+            : `Server ${index + 1}`;
 
         info.append(name, type);
 
@@ -472,7 +464,7 @@ function renderServerList() {
 
         if (!isDefaultServer(server)) {
             const remove = document.createElement("button");
-            remove.textContent = "Ã—";
+            remove.textContent = "×";
             remove.type = "button";
             remove.className = "server-remove";
             remove.addEventListener("click", () => removeServer(server));
@@ -591,49 +583,6 @@ function renderServerTabs() {
 
 
 /* ==========================================
-   STREAM URL DETECTION
-========================================== */
-
-function getStreamKind(url) {
-    try {
-        const parsed = new URL(url);
-        const path = parsed.pathname.toLowerCase();
-
-        if (/\.m3u8?$/.test(path)) return "hls";
-        if (/\.ts$/.test(path)) return "mpegts";
-        if (/\.mpd$/.test(path)) return "dash";
-        if (/\.(mp4|m4v|webm|ogv|ogg|mov)$/.test(path)) return "native";
-
-        return "auto";
-    } catch {
-        return "auto";
-    }
-}
-
-function isLikelyDirectStreamURL(url) {
-    return ["mpegts", "native"].includes(getStreamKind(url));
-}
-
-function destroyPlaybackEngines() {
-    if (hls) {
-        try { hls.destroy(); } catch (error) { console.warn(error); }
-        hls = null;
-    }
-
-    if (mpegtsPlayer) {
-        try {
-            mpegtsPlayer.pause();
-            mpegtsPlayer.unload();
-            mpegtsPlayer.detachMediaElement();
-            mpegtsPlayer.destroy();
-        } catch (error) {
-            console.warn("PlayON: MPEG-TS cleanup error:", error);
-        }
-        mpegtsPlayer = null;
-    }
-}
-
-/* ==========================================
    M3U PARSER
 ========================================== */
 
@@ -696,6 +645,54 @@ function parseM3U(data, playlistUrl, server) {
 
 
 /* ==========================================
+   SMART NEXT-CHANNEL CONNECTION WARMUP
+========================================== */
+
+const PRECONNECT_LINK_ATTRIBUTE = "data-playon-preconnect";
+
+function warmNextChannelConnection(currentIndex) {
+    if (!Array.isArray(channelList) || !channelList.length) return;
+
+    const active = getActiveChannels();
+    if (!active.length) return;
+
+    const position = active.findIndex(item => item.index === currentIndex);
+    const nextItem = position >= 0 ? active[position + 1] : null;
+    const nextChannel = nextItem?.index !== undefined
+        ? channelList[nextItem.index]
+        : null;
+
+    if (!nextChannel?.url) return;
+
+    let origin;
+    try {
+        const parsed = new URL(nextChannel.url, window.location.href);
+        if (!["http:", "https:"].includes(parsed.protocol)) return;
+        origin = parsed.origin;
+    } catch {
+        return;
+    }
+
+    // Keep only a tiny number of hints. This opens no media request and
+    // does not fetch the next channel's manifest or video segments.
+    const existing = [...document.head.querySelectorAll(
+        `link[${PRECONNECT_LINK_ATTRIBUTE}]`
+    )];
+
+    if (existing.some(link => link.href === origin + "/")) return;
+
+    existing.forEach(link => link.remove());
+
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = origin;
+    link.crossOrigin = "anonymous";
+    link.setAttribute(PRECONNECT_LINK_ATTRIBUTE, "true");
+    document.head.appendChild(link);
+}
+
+
+/* ==========================================
    LOAD SERVER
 ========================================== */
 
@@ -708,7 +705,7 @@ function getProxyURL(url) {
     return PROXY_URL + "?url=" + encodeURIComponent(url);
 }
 
-async function loadOneServer(server, activate = false) {
+async function loadOneServer(server, activate = false, silent = false) {
     const row = [...document.querySelectorAll(".server-item")]
         .find(item => item.dataset.serverId === server.id);
 
@@ -719,41 +716,6 @@ async function loadOneServer(server, activate = false) {
 
         let data;
         let playlistURL = server.url;
-
-        if (server.type === "stream") {
-            const directChannel = {
-                id: makeId(),
-                name: server.name,
-                url: server.url,
-                logo: "",
-                server: server.name,
-                serverId: server.id
-            };
-
-            channelList = channelList.filter(c => c.serverId !== server.id);
-            channelList.push(directChannel);
-
-            if (activate) {
-                if (playing && playing.serverId !== server.id) {
-                    stopPlayer();
-                    currentChannelIndex = -1;
-                }
-                activeServerId = server.id;
-                searchInput.value = "";
-                updateClearButton();
-            }
-
-            renderServerTabs();
-            renderChannels();
-            updateChannelCount();
-            console.info(`${server.name}: direct stream added`);
-
-            if (activate) {
-                const directIndex = channelList.findIndex(c => c.id === directChannel.id);
-                if (directIndex >= 0) playChannel(directIndex);
-            }
-            return;
-        }
 
         if (server.type === "file") {
             const saved = await getLocalPlaylist(server.id);
@@ -790,7 +752,9 @@ async function loadOneServer(server, activate = false) {
         channelList = channelList.filter(c => c.serverId !== server.id);
         channelList.push(...parsed);
 
-        if (playing) {
+        // A background playlist must never stop a channel playing from
+        // another server. Re-index only when refreshing that same server.
+        if (playing && playing.serverId === server.id) {
             currentChannelIndex = channelList.findIndex(
                 c => c.serverId === playing.serverId && c.url === playing.url
             );
@@ -815,13 +779,15 @@ async function loadOneServer(server, activate = false) {
 
         console.info(`${server.name}: ${parsed.length} channels loaded`);
 
-        if (!parsed.length) {
+        if (!parsed.length && !silent) {
             alert(`${server.name}: No playable stream URLs found.`);
         }
 
     } catch (error) {
         console.error(error);
-        alert(`Unable to load ${server.name}:\n${error.message}`);
+        if (!silent) {
+            alert(`Unable to load ${server.name}:\n${error.message}`);
+        }
 
     } finally {
         row?.classList.remove("server-loading");
@@ -834,19 +800,83 @@ async function loadAllServers() {
 
     if (button) {
         button.disabled = true;
-        button.textContent = "Loading...";
+        button.textContent = "Loading main playlist...";
     }
 
-    const selected = activeServerId;
+    const selectedId = activeServerId;
+    const primary = servers.find(server => server.id === selectedId) || servers[0];
 
     try {
-        await Promise.allSettled(
-            servers.map(server => loadOneServer(server, false))
-        );
+        // Load the selected playlist first so the first channel can start
+        // without waiting for every secondary source.
+        if (primary) {
+            await loadOneServer(primary, false, false);
+        }
 
-        activeServerId = servers.some(s => s.id === selected)
-            ? selected
-            : servers[0]?.id || null;
+        activeServerId = primary?.id || null;
+        renderServerList();
+        renderServerTabs();
+        renderChannels();
+        updateChannelCount();
+
+        if (currentChannelIndex === -1) {
+            let firstChannel = getActiveChannels()[0];
+
+            if (!firstChannel) {
+                const available = servers.find(server =>
+                    channelList.some(channel => channel.serverId === server.id)
+                );
+                if (available) {
+                    activeServerId = available.id;
+                    firstChannel = getActiveChannels()[0];
+                }
+            }
+
+            if (firstChannel) {
+                video.muted = true;
+                video.autoplay = true;
+                video.playsInline = true;
+                playChannel(firstChannel.index);
+            }
+        }
+
+        // Secondary playlists load two at a time in the background.
+        // They do not block the primary playlist's first playback.
+        const secondary = servers.filter(server => server.id !== primary?.id);
+        for (let i = 0; i < secondary.length; i += 2) {
+            if (button) button.textContent = `Loading playlists ${i + 1}-${Math.min(i + 2, secondary.length)}...`;
+            await Promise.allSettled(
+                secondary.slice(i, i + 2).map(server =>
+                    loadOneServer(server, false, true)
+                )
+            );
+        }
+
+        // If the selected playlist was empty or failed, start the first
+        // channel found in a secondary playlist after those sources load.
+        if (currentChannelIndex === -1) {
+            const available = servers.find(server =>
+                channelList.some(channel => channel.serverId === server.id)
+            );
+            if (available) {
+                activeServerId = available.id;
+                const firstChannel = getActiveChannels()[0];
+                if (firstChannel) {
+                    video.muted = true;
+                    video.autoplay = true;
+                    video.playsInline = true;
+                    playChannel(firstChannel.index);
+                }
+            }
+        }
+
+        // Preserve the user's selected server after background loading,
+        // unless it had no channels and a fallback server was selected.
+        const selectedHasChannels = channelList.some(
+            channel => channel.serverId === selectedId
+        );
+        if (selectedHasChannels) activeServerId = selectedId;
+        else if (!getActiveServer()) activeServerId = primary?.id || servers[0]?.id || null;
 
     } finally {
         if (button) {
@@ -858,38 +888,8 @@ async function loadAllServers() {
         renderServerTabs();
         renderChannels();
         updateChannelCount();
-
-        // AUTO PLAY FIRST CHANNEL
-        if (currentChannelIndex === -1) {
-
-            let firstChannel = getActiveChannels()[0];
-
-            // If the selected server has no channels,
-            // find the first available server.
-            if (!firstChannel) {
-                const availableServer = servers.find(server =>
-                    channelList.some(channel =>
-                        channel.serverId === server.id
-                    )
-                );
-
-                if (availableServer) {
-                    activeServerId = availableServer.id;
-                    firstChannel = getActiveChannels()[0];
-                }
-            }
-
-            if (firstChannel) {
-                video.muted = true;
-                video.autoplay = true;
-                video.playsInline = true;
-
-                playChannel(firstChannel.index);
-            }
-        }
     }
 }
-
 
 
 /* ==========================================
@@ -1083,7 +1083,7 @@ function startFallbackTimer(session) {
 
 function onPlaybackStarted(session, player) {
     if (session !== playbackSession) return;
-    if (player && hls !== player && mpegtsPlayer !== player) return;
+    if (player && hls !== player) return;
 
     clearStartupTimer();
 
@@ -1102,6 +1102,15 @@ function tryNextFallback(session) {
 
     clearStartupTimer();
 
+    if (hls) {
+        hls.destroy();
+        hls = null;
+    }
+
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+
     if (fallbackQueue.length > 0) {
         const nextIndex = fallbackQueue.shift();
 
@@ -1118,12 +1127,6 @@ function tryNextFallback(session) {
             return;
         }
     }
-
-    destroyPlaybackEngines();
-
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
 
     channelName.textContent = "Stream unavailable";
 
@@ -1158,7 +1161,10 @@ mediaRecoveryUsed = false;;
     renderChannels();
     updateChannelCount();
 
-    destroyPlaybackEngines();
+    if (hls) {
+        hls.destroy();
+        hls = null;
+    }
 
     video.pause();
     video.removeAttribute("src");
@@ -1166,80 +1172,32 @@ mediaRecoveryUsed = false;;
 
     startFallbackTimer(session);
 
-    const streamKind = getStreamKind(channel.url);
-
-    if (streamKind === "mpegts") {
-        if (window.mpegts && mpegts.isSupported()) {
-            const player = mpegts.createPlayer(
-                {
-                    type: "mpegts",
-                    isLive: true,
-                    url: channel.url
-                },
-                {
-                    enableWorker: true,
-                    enableStashBuffer: true,
-                    stashInitialSize: 128 * 1024,
-                    liveBufferLatencyChasing: true,
-                    liveBufferLatencyMaxLatency: 1.5,
-                    liveBufferLatencyMinRemain: 0.3
-                }
-            );
-
-            mpegtsPlayer = player;
-            player.on(mpegts.Events.ERROR, (type, detail, info) => {
-                if (session !== playbackSession || mpegtsPlayer !== player) return;
-                console.warn("PlayON MPEG-TS error:", type, detail, info || "");
-                tryNextFallback(session);
-            });
-
-            player.attachMediaElement(video);
-            player.load();
-            player.play().catch(error => {
-                console.warn("MPEG-TS playback request failed:", error);
-                // The media error event or startup timeout will decide fallback.
-            });
-
-            video.addEventListener("playing", () => {
-                onPlaybackStarted(session, player);
-            }, { once: true });
-
-        } else {
-            console.warn("MPEG-TS playback is not supported in this browser.");
-            tryNextFallback(session);
-        }
-
-    } else if (streamKind === "hls" && window.Hls && Hls.isSupported()) {
+    if (window.Hls && Hls.isSupported()) {
 
         const player = new Hls({
     startPosition: -1,
 
-    // Stability-first buffer settings.
-    // Keep a larger forward buffer to reduce brief playback stalls.
-    maxBufferLength: 30,
-    maxMaxBufferLength: 60,
-    maxBufferSize: 60 * 1000 * 1000,
-    backBufferLength: 30,
+    // Buffer optimization
+    maxBufferLength: 10,
+    maxMaxBufferLength: 20,
+    maxBufferSize: 20 * 1000 * 1000,
+    backBufferLength: 5,
 
-    // Stay a safer distance from the live edge.
-    // A very small live buffer can cause repeated micro-stalls.
-    // Actual live delay depends on the stream server and segment size.
-    lowLatencyMode: true,
-    liveSyncDurationCount: 3,
-    liveMaxLatencyDurationCount: 8,
-
-    // Gentle catch-up without noticeably speeding up playback.
-    maxLiveSyncPlaybackRate: 1.03,
+    // Live stream settings
+    lowLatencyMode: false,
+    liveSyncDurationCount: 2,
+    liveMaxLatencyDurationCount: 6,
+    maxLiveSyncPlaybackRate: 1.2,
 
     // Faster manifest connection
     manifestLoadingMaxRetry: 1,
     manifestLoadingRetryDelay: 500,
-    manifestLoadingTimeOut: 6000,
+    manifestLoadingTimeOut: 7000,
 
     // Faster quality-level loading
     levelLoadingMaxRetry: 1,
     levelLoadingRetryDelay: 500,
-    levelLoadingTimeOut: 6000,
+    levelLoadingTimeOut: 7000,
 
     // Faster segment recovery
     fragLoadingMaxRetry: 2,
@@ -1304,18 +1262,15 @@ mediaRecoveryUsed = false;;
             }
         });
 
-        // Attach the video element first, then request the channel manifest.
-        // This avoids starting manifest work before the media element is ready.
-        player.attachMedia(video);
         player.loadSource(channel.url);
+        player.attachMedia(video);
 
         video.addEventListener("playing", () => {
             onPlaybackStarted(session, player);
         }, { once: true });
 
     } else {
-        // Safari and compatible browsers can play HLS natively.
-        // Other direct media URLs use the browser's native media pipeline.
+
         video.src = channel.url;
 
         video.addEventListener("loadedmetadata", () => {
@@ -1358,6 +1313,7 @@ function playChannel(index) {
         // Remember the originally requested channel.
     // Fallback must not change Next/Previous navigation.
     navigationChannelIndex = index;
+    warmNextChannelConnection(index);
 
     fallbackQueue = buildFallbackQueue(index);
 
@@ -1377,7 +1333,10 @@ function playChannel(index) {
 function stopPlayer() {
     cancelFallback();
 
-    destroyPlaybackEngines();
+    if (hls) {
+        hls.destroy();
+        hls = null;
+    }
 
     video.pause();
     video.removeAttribute("src");
@@ -1624,7 +1583,7 @@ function updateCenterPlayButton() {
     const button = $("center-play-btn");
     if (!button) return;
 
-    button.textContent = video.paused ? "\u25B6" : "\u2161";
+    button.textContent = video.paused ? "▶" : "Ⅱ";
 
     button.setAttribute(
         "aria-label",
@@ -1895,7 +1854,7 @@ function setupSoundToggle() {
         transition: opacity .4s ease;
     `;
 
-    button.textContent = "\u{1F507} Sound Off";
+    button.textContent = "🔇 Sound Off";
 
     let hidden = false;
 
@@ -2038,11 +1997,6 @@ function initializePlayOn() {
     prepareScreenControls();
 
     installNavigationCSS();
-
-    // Prepare the active video element for the next selected stream.
-    // This does not preload every channel or consume extra bandwidth.
-    video.preload = "auto";
-    video.playsInline = true;
 
     video.removeAttribute("controls");
 
@@ -2248,4 +2202,4 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializePlayOn);
 } else {
     initializePlayOn();
-}
+           }
