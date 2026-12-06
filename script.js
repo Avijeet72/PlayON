@@ -1594,6 +1594,24 @@ function isPlayerFullscreen() {
     );
 }
 
+
+/* ==========================================
+   CUSTOM PLAYER FULLSCREEN — FIXED
+========================================== */
+
+function isPlayerFullscreen() {
+    return !!(
+        document.fullscreenElement === playerShell ||
+        document.webkitFullscreenElement === playerShell ||
+        document.fullscreenElement === video ||
+        document.webkitFullscreenElement === video ||
+        playerShell.matches(":fullscreen") ||
+        playerShell.matches(":-webkit-full-screen") ||
+        video.matches(":fullscreen") ||
+        video.matches(":-webkit-full-screen")
+    );
+}
+
 async function enterPlayerFullscreen() {
     try {
         if (isPlayerFullscreen()) {
@@ -1601,36 +1619,79 @@ async function enterPlayerFullscreen() {
                 await document.exitFullscreen();
             } else if (document.webkitExitFullscreen) {
                 document.webkitExitFullscreen();
+            } else if (video.webkitExitFullscreen) {
+                video.webkitExitFullscreen();
             }
             return;
         }
 
+        let entered = false;
+
+        // First try the complete player.
         if (playerShell.requestFullscreen) {
-            await playerShell.requestFullscreen();
+            try {
+                await playerShell.requestFullscreen();
+                entered = true;
+            } catch (error) {
+                console.warn("Player fullscreen failed:", error);
+            }
+        }
 
-        } else if (playerShell.webkitRequestFullscreen) {
-            playerShell.webkitRequestFullscreen();
+        // WebKit fallback for older browsers.
+        if (!entered && playerShell.webkitRequestFullscreen) {
+            try {
+                playerShell.webkitRequestFullscreen();
+                entered = true;
+            } catch (error) {
+                console.warn("WebKit player fullscreen failed:", error);
+            }
+        }
 
-        } else {
-            alert("Fullscreen is not supported by this browser.");
-            return;
+        // Final fallback: video fullscreen.
+        if (!entered && video.requestFullscreen) {
+            try {
+                await video.requestFullscreen();
+                entered = true;
+            } catch (error) {
+                console.warn("Video fullscreen failed:", error);
+            }
+        }
+
+        if (!entered && video.webkitEnterFullscreen) {
+            try {
+                video.webkitEnterFullscreen();
+                entered = true;
+            } catch (error) {
+                console.warn("Native video fullscreen failed:", error);
+            }
+        }
+
+        if (!entered) {
+            throw new Error("All fullscreen methods were rejected.");
         }
 
         showPlayerNavigation();
 
         if (screen.orientation?.lock) {
-            try {
-                await screen.orientation.lock("landscape");
-            } catch (error) {
-                console.warn("Landscape lock unavailable:", error);
-            }
+            screen.orientation.lock("landscape").catch(() => {});
         }
 
     } catch (error) {
         console.error("Fullscreen error:", error);
-        alert("Unable to enter fullscreen. Try using HTTPS or localhost.");
+        alert("Fullscreen could not be started. Check your browser permissions.");
     }
 }
+
+function unlockScreenOrientation() {
+    if (screen.orientation?.unlock) {
+        try {
+            screen.orientation.unlock();
+        } catch (error) {
+            console.warn(error);
+        }
+    }
+}
+
 
 function unlockScreenOrientation() {
     if (screen.orientation?.unlock) {
