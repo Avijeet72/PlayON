@@ -1,3 +1,4 @@
+
 "use strict";
 
 /* ==========================================
@@ -81,6 +82,12 @@ let startupTimer = null;
 let networkRetryCount = 0;
 let mediaRecoveryUsed = false;
 let currentAttemptIndex = -1;
+
+// Experimental live-delay mode. If repeated buffer stalls occur,
+// the current playback session automatically returns to the safer target.
+let lowDelayFallbackForSession = false;
+let lowDelayStallCount = 0;
+let lowDelayStallWindowStart = 0;
 
 const makeId = () =>
     window.crypto?.randomUUID?.() ||
@@ -1022,6 +1029,11 @@ function cancelFallback() {
     networkRetryCount = 0;
     mediaRecoveryUsed = false;
     currentAttemptIndex = -1;
+
+    // A new user-selected channel gets a fresh low-delay trial.
+    lowDelayFallbackForSession = false;
+    lowDelayStallCount = 0;
+    lowDelayStallWindowStart = 0;
 }
 
 function buildFallbackQueue(originalIndex) {
@@ -1183,11 +1195,14 @@ mediaRecoveryUsed = false;;
     maxBufferSize: 20 * 1000 * 1000,
     backBufferLength: 5,
 
-    // Live stream settings
+    // Live stream settings.
+    // This source uses ordinary 9-second MPEG-TS segments, not LL-HLS parts.
+    // Trial target: 1.5 segments (about 13.5 seconds for this source).
+    // If repeated stalls occur, the session is restarted with the safer 2-segment target.
     lowLatencyMode: false,
-    liveSyncDurationCount: 2,
-    liveMaxLatencyDurationCount: 6,
-    maxLiveSyncPlaybackRate: 1.2,
+    liveSyncDurationCount: lowDelayFallbackForSession ? 2 : 1.5,
+    liveMaxLatencyDurationCount: lowDelayFallbackForSession ? 6 : 4,
+    maxLiveSyncPlaybackRate: lowDelayFallbackForSession ? 1.2 : 1.08,
 
     // Faster manifest connection
     manifestLoadingMaxRetry: 1,
@@ -1222,6 +1237,50 @@ mediaRecoveryUsed = false;;
 
         player.on(Hls.Events.ERROR, (_event, data) => {
             if (session !== playbackSession || hls !== player) return;
+
+            // Auto-rollback only after repeated stalls during the experimental
+            // low-delay trial. One isolated stall is not enough to trigger it.
+            if (
+                !data.fatal &&
+                !lowDelayFallbackForSession &&
+                data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR
+            ) {
+                const now = Date.now();
+
+                if (!lowDelayStallWindowStart || now - lowDelayStallWindowStart > 30000) {
+                    lowDelayStallWindowStart = now;
+                    lowDelayStallCount = 0;
+                }
+
+                lowDelayStallCount++;
+
+                console.warn(
+                    "PlayON: Experimental low-delay buffer stall",
+                    lowDelayStallCount,
+                    "/ 3"
+                );
+
+                if (lowDelayStallCount >= 3) {
+                    lowDelayFallbackForSession = true;
+                    lowDelayStallCount = 0;
+                    lowDelayStallWindowStart = 0;
+
+                    console.warn(
+                        "PlayON: Repeated stalls detected. Returning to the safer 2-segment live target."
+                    );
+
+                    player.destroy();
+                    if (hls === player) hls = null;
+
+                    video.pause();
+                    video.removeAttribute("src");
+                    video.load();
+
+                    startChannelAttempt(index, session);
+                    return;
+                }
+            }
+
             if (!data.fatal) return;
 
             console.warn(
@@ -2202,4 +2261,4 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializePlayOn);
 } else {
     initializePlayOn();
-           }
+}
