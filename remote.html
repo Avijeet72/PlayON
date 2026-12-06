@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090c">
+<title>PlayON Remote</title>
+<style>
+:root{color-scheme:dark;--bg:#08090c;--panel:#151820;--line:#303542;--muted:#9298a6;--green:#20d68b;--red:#e50914}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 50% 0%,rgba(32,214,139,.10),transparent 42%),var(--bg);color:#f5f6fa;font-family:Inter,Arial,sans-serif;padding:18px 14px calc(22px + env(safe-area-inset-bottom))}
+main{width:min(100%,440px);margin:auto}.brand{text-align:center;font-weight:900;letter-spacing:2px;font-size:22px;margin:12px 0 18px}.brand span{color:var(--green)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin-bottom:13px;box-shadow:0 10px 30px #0004}
+h1{font-size:20px;margin:0 0 5px;text-align:center}p.sub{margin:0 0 16px;text-align:center;color:var(--muted);font-size:12px;line-height:1.5}
+label{display:block;font-size:11px;color:#b9bfcb;margin:10px 0 6px}input{width:100%;padding:13px;border-radius:9px;border:1px solid var(--line);background:#0b0d12;color:white;font-size:16px;outline:none}input:focus{border-color:var(--green)}
+button{border:0;border-radius:11px;color:#fff;background:#242a35;font:inherit;font-weight:800;cursor:pointer;touch-action:manipulation;user-select:none}
+.primary{width:100%;padding:14px;background:linear-gradient(135deg,#20b979,#087b52);margin-top:13px}
+.status{text-align:center;font-size:12px;color:var(--muted);padding:9px}.status.ok{color:var(--green)}.status.bad{color:#ff858a}
+.now{text-align:center;padding:12px 5px}.now small{display:block;color:var(--green);font-size:10px;font-weight:900;letter-spacing:1.5px}.now strong{display:block;font-size:17px;margin-top:7px;overflow-wrap:anywhere}.now span{display:block;color:var(--muted);font-size:11px;margin-top:5px}
+.transport{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:10px;margin:12px 0}.transport button{height:62px;font-size:23px}.transport .main{background:var(--green);color:#07130e;font-size:19px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.grid button{min-height:58px;padding:9px 5px;font-size:12px}.grid button b{display:block;font-size:20px;margin-bottom:4px}
+.volume{display:flex;align-items:center;gap:10px;margin-top:14px}.volume button{width:48px;height:43px;font-size:20px}.volume input{padding:0;accent-color:var(--green)}.volume output{width:38px;text-align:right;font-size:12px;color:var(--muted)}
+.search{display:flex;gap:8px}.search input{min-width:0}.search button{padding:0 15px;background:#303846}.results{max-height:240px;overflow:auto;margin-top:8px}.result{display:block;width:100%;text-align:left;padding:12px;margin-top:6px;background:#202530;border:1px solid #303846;font-size:12px}
+.disconnect{width:100%;padding:12px;margin-top:12px;background:#3a2026;border:1px solid #67313a}.hidden{display:none!important}.foot{text-align:center;color:#717987;font-size:10px;padding:6px}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">PLAY<span>ON</span> REMOTE</div>
+
+  <section class="panel" id="pair-panel">
+    <h1>Connect to PlayON</h1>
+    <p class="sub">Scan the QR code shown on your TV/PC, or enter the pairing details.</p>
+    <label for="room">Room ID</label><input id="room" autocomplete="off" spellcheck="false" placeholder="Paste room ID">
+    <label for="pin">6-digit pairing code</label><input id="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+    <button class="primary" id="connect">Connect Remote</button>
+    <div class="status" id="pair-status">Not connected</div>
+  </section>
+
+  <section class="panel hidden" id="control-panel">
+    <div class="now">
+      <small>CONNECTED TO PLAYON</small>
+      <strong id="channel-name">Waiting for player…</strong>
+      <span id="player-state">Connected</span>
+    </div>
+    <div class="transport">
+      <button data-action="previous" aria-label="Previous channel">⏮</button>
+      <button class="main" data-action="toggle" aria-label="Play or pause">▶ / Ⅱ</button>
+      <button data-action="next" aria-label="Next channel">⏭</button>
+    </div>
+    <div class="grid">
+      <button data-action="mute"><b>🔇</b>Mute</button>
+      <button data-action="unmute"><b>🔊</b>Sound on</button>
+      <button data-action="fullscreen"><b>⛶</b>Full screen</button>
+      <button data-action="volumeDown"><b>－</b>Volume down</button>
+      <button data-action="volumeUp"><b>＋</b>Volume up</button>
+      <button data-action="pause"><b>Ⅱ</b>Pause</button>
+    </div>
+    <div class="volume">
+      <button id="vol-minus" aria-label="Volume down">−</button>
+      <input type="range" id="volume" min="0" max="100" value="100">
+      <output id="volume-value">100%</output>
+      <button id="vol-plus" aria-label="Volume up">+</button>
+    </div>
+    <div style="margin-top:17px">
+      <label for="channel-search">Find a channel</label>
+      <div class="search"><input id="channel-search" placeholder="Search channel name…" autocomplete="off"><button id="search-btn">Search</button></div>
+      <div class="results" id="results"></div>
+    </div>
+    <button class="disconnect" id="disconnect">Disconnect</button>
+  </section>
+  <div class="foot">PlayON Remote · Keep the pairing code private</div>
+</main>
+<script>
+const WORKER_URL = "https://YOUR-PLAYON-REMOTE-WORKER.workers.dev";
+const $ = id => document.getElementById(id);
+let socket = null;
+let debounce = null;
+let heartbeat = null;
+
+const params = new URLSearchParams(location.search);
+if (params.get("room")) $("room").value = params.get("room");
+if (params.get("pin")) $("pin").value = params.get("pin");
+
+function status(message, kind="") {
+  $("pair-status").textContent = message;
+  $("pair-status").className = "status " + kind;
+}
+function send(action, extra={}) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    status("Remote is disconnected", "bad");
+    return;
+  }
+  socket.send(JSON.stringify({type:"command", action, ...extra}));
+}
+async function connect() {
+  const room = $("room").value.trim();
+  const pin = $("pin").value.trim();
+  if (!room || !/^\d{6}$/.test(pin)) {
+    status("Enter a valid room ID and 6-digit code", "bad");
+    return;
+  }
+  if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev$/i.test(WORKER_URL)) {
+    status("Remote Worker URL is not configured", "bad");
+    return;
+  }
+  $("connect").disabled = true;
+  status("Checking pairing code…");
+  try {
+    const response = await fetch(WORKER_URL + "/api/join", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({room,pin})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Pairing failed");
+    const wsURL = WORKER_URL.replace(/^https:/,"wss:") +
+      `/ws?room=${encodeURIComponent(room)}&role=remote&token=${encodeURIComponent(data.remoteToken)}`;
+    socket = new WebSocket(wsURL);
+    socket.addEventListener("open", () => {
+      clearInterval(heartbeat);
+      heartbeat = setInterval(() => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({type:"ping"}));
+      }, 25000);
+      $("pair-panel").classList.add("hidden");
+      $("control-panel").classList.remove("hidden");
+      status("Connected", "ok");
+    });
+    socket.addEventListener("message", event => {
+      let msg; try { msg=JSON.parse(event.data); } catch { return; }
+      if (msg.type === "state") {
+        $("channel-name").textContent = msg.channel || "No channel";
+        $("player-state").textContent =
+          (msg.paused ? "Paused" : "Playing") + " · " +
+          (msg.muted ? "Muted" : "Sound on") + " · " +
+          (msg.server || "PlayON");
+        const v = Math.round((msg.volume ?? 1) * 100);
+        $("volume").value = v;
+        $("volume-value").textContent = v + "%";
+      }
+      if (msg.type === "channelResults") renderResults(msg.results || []);
+      if (msg.type === "remoteDisconnected") {
+        $("player-state").textContent = "Player disconnected";
+      }
+    });
+    socket.addEventListener("close", () => {
+      clearInterval(heartbeat);
+      heartbeat = null;
+      $("control-panel").classList.add("hidden");
+      $("pair-panel").classList.remove("hidden");
+      $("connect").disabled = false;
+      status("Connection closed. Pair again.", "bad");
+    });
+    socket.addEventListener("error", () => status("Connection error", "bad"));
+  } catch (error) {
+    status(error.message, "bad");
+    $("connect").disabled = false;
+  }
+}
+function renderResults(items) {
+  const box = $("results"); box.innerHTML = "";
+  if (!items.length) { box.textContent = "No matching channels"; return; }
+  items.forEach(item => {
+    const button = document.createElement("button");
+    button.className = "result";
+    button.textContent = item.name;
+    button.addEventListener("click", () => send("playIndex", {index:item.index}));
+    box.appendChild(button);
+  });
+}
+function search() {
+  $("results").innerHTML = "";
+  send("searchChannels", {query:$("channel-search").value});
+}
+$("connect").addEventListener("click", connect);
+$("pin").addEventListener("keydown", e => { if(e.key==="Enter") connect(); });
+document.querySelectorAll("[data-action]").forEach(button =>
+  button.addEventListener("click", () => send(button.dataset.action))
+);
+$("search-btn").addEventListener("click", search);
+$("channel-search").addEventListener("input", () => {
+  clearTimeout(debounce); debounce=setTimeout(search, 300);
+});
+$("volume").addEventListener("input", () => {
+  const value = Number($("volume").value)/100;
+  $("volume-value").textContent = $("volume").value + "%";
+  send("setVolume", {value});
+});
+$("vol-minus").addEventListener("click", () => send("volumeDown"));
+$("vol-plus").addEventListener("click", () => send("volumeUp"));
+$("disconnect").addEventListener("click", () => {
+  try { socket?.close(1000,"Remote disconnected"); } catch {}
+});
+</script>
+</body>
+</html>
