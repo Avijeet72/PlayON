@@ -1597,12 +1597,12 @@ function isPlayerFullscreen() {
 }
 
 
+
 function showFullscreenApproval() {
     document.getElementById("playon-fullscreen-approval")?.remove();
 
     const overlay = document.createElement("div");
     overlay.id = "playon-fullscreen-approval";
-    overlay.tabIndex = -1;
 
     Object.assign(overlay.style, {
         position: "fixed",
@@ -1639,40 +1639,48 @@ function showFullscreenApproval() {
         border: "none",
         borderRadius: "12px",
         cursor: "pointer",
-        outline: "3px solid #fff",
+        outline: "3px solid white",
         outlineOffset: "4px"
     });
 
-    let approvalStarted = false;
+    let started = false;
 
-    async function approveFullscreen() {
-        if (approvalStarted) return;
-        approvalStarted = true;
-
+    function cleanup() {
+        window.removeEventListener("keydown", handleKey, true);
         overlay.remove();
-
-        try {
-            await enterPlayerFullscreen();
-            publishPlayONRemoteState();
-        } catch (error) {
-            console.error("Fullscreen approval failed:", error);
-        }
     }
 
-    button.addEventListener("click", approveFullscreen);
+    function approve() {
+        if (started) return;
+        started = true;
 
-    // Keyboard support
-    overlay.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            approveFullscreen();
-        }
-    });
+        cleanup();
+
+        // Call immediately inside the user interaction
+        enterPlayerFullscreen().then(() => {
+            publishPlayONRemoteState();
+        }).catch(error => {
+            console.error("Fullscreen approval failed:", error);
+        });
+    }
+
+    function handleKey(event) {
+        if (event.key !== "Enter") return;
+
+        if (event.target instanceof HTMLInputElement ||
+            event.target instanceof HTMLTextAreaElement) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        approve();
+    }
+
+    button.addEventListener("click", approve);
+    window.addEventListener("keydown", handleKey, true);
 
     overlay.append(message, button);
     document.body.appendChild(overlay);
 
-    // Automatically focus the approval button
     button.focus();
 }
 
