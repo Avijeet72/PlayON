@@ -2398,15 +2398,12 @@ async function startPlayONRemote() {
             try { message = JSON.parse(event.data); } catch (_) { return; }
 
 if (message.type === "remoteConnected") {
-    const status = $("playon-remote-status");
-
-    if (status) status.textContent = "Phone connected ✓";
+    playONRemoteSend(playONRemoteState());
 
     // Automatically close QR pairing window
-    const modal = $("playon-remote-modal");
-    if (modal) modal.remove();
+    closePlayONRemoteModal();
 
-    playONRemoteSend(playONRemoteState());
+    playONRemoteToast("Phone connected ✓");
     return;
 }
 
