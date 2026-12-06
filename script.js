@@ -1483,6 +1483,7 @@ function playChannel(index) {
     );
 
     startChannelAttempt(index, session);
+    setTimeout(publishPlayONRemoteState, 350);
 }
 
 
@@ -2149,6 +2150,296 @@ document.addEventListener("fullscreenchange", handleFullscreenChange);
 document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 
 
+
+/* ==========================================
+   PLAYON REMOTE CONTROL
+   Cloudflare Durable Object WebSocket relay
+========================================== */
+
+const PLAYON_REMOTE_WORKER_URL = "https://YOUR-PLAYON-REMOTE-WORKER.workers.dev";
+let playONRemoteSocket = null;
+let playONRemoteRoom = null;
+let playONRemoteHostToken = null;
+let playONRemoteModal = null;
+let playONRemoteHeartbeat = null;
+
+function playONRemoteWorkerReady() {
+    return /^https:\/\/[a-z0-9.-]+\.workers\.dev$/i.test(PLAYON_REMOTE_WORKER_URL);
+}
+
+function playONRemoteSend(payload) {
+    if (playONRemoteSocket?.readyState === WebSocket.OPEN) {
+        playONRemoteSocket.send(JSON.stringify(payload));
+        return true;
+    }
+    return false;
+}
+
+function playONRemoteState() {
+    const channel = navigationChannelIndex >= 0
+        ? channelList[navigationChannelIndex]
+        : getPlayingChannel();
+
+    return {
+        type: "state",
+        connected: true,
+        channel: channel?.name || channelName?.textContent || "No channel",
+        server: channel?.server || "",
+        paused: !!video.paused,
+        muted: !!video.muted,
+        volume: Number(video.volume || 0),
+        fullscreen: isPlayerFullscreen()
+    };
+}
+
+function publishPlayONRemoteState() {
+    playONRemoteSend(playONRemoteState());
+}
+
+function playONRemoteToast(message) {
+    let toast = $("playon-remote-toast");
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "playon-remote-toast";
+        document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add("visible");
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => toast.classList.remove("visible"), 3500);
+}
+
+function closePlayONRemoteModal() {
+    playONRemoteModal?.remove();
+    playONRemoteModal = null;
+}
+
+function playONRemoteDisconnect() {
+    try {
+        clearInterval(playONRemoteHeartbeat);
+        playONRemoteHeartbeat = null;
+        playONRemoteSend({ type: "host", action: "disconnect" });
+        playONRemoteSocket?.close(1000, "Host disconnected");
+    } catch (_) {}
+    playONRemoteSocket = null;
+    playONRemoteRoom = null;
+    playONRemoteHostToken = null;
+    closePlayONRemoteModal();
+    playONRemoteToast("Remote disconnected");
+}
+
+function showPlayONRemoteModal(room, pin, remoteUrl) {
+    closePlayONRemoteModal();
+
+    const modal = document.createElement("div");
+    modal.id = "playon-remote-modal";
+    modal.innerHTML = `
+      <div class="playon-remote-card" role="dialog" aria-modal="true" aria-labelledby="playon-remote-title">
+        <button type="button" class="playon-remote-close" aria-label="Close">×</button>
+        <div class="playon-remote-eyebrow">PLAYON CONNECT</div>
+        <h2 id="playon-remote-title">Connect your phone</h2>
+        <p class="playon-remote-help">Scan this QR code with your phone. Both devices need an Internet connection.</p>
+        <div id="playon-remote-qr" class="playon-remote-qr"></div>
+        <div class="playon-remote-pin-label">PAIRING CODE</div>
+        <div class="playon-remote-pin">${pin}</div>
+        <div class="playon-remote-status" id="playon-remote-status">Waiting for your phone…</div>
+        <button type="button" class="playon-remote-stop" id="playon-remote-stop">Disconnect remote</button>
+        <p class="playon-remote-security">Keep this code private. Anyone with the active QR/code may control this player.</p>
+      </div>`;
+    document.body.appendChild(modal);
+    playONRemoteModal = modal;
+
+    modal.querySelector(".playon-remote-close").addEventListener("click", closePlayONRemoteModal);
+    modal.querySelector("#playon-remote-stop").addEventListener("click", playONRemoteDisconnect);
+    modal.addEventListener("click", event => {
+        if (event.target === modal) closePlayONRemoteModal();
+    });
+
+    if (window.QRCode) {
+        new QRCode(modal.querySelector("#playon-remote-qr"), {
+            text: remoteUrl,
+            width: 190,
+            height: 190,
+            colorDark: "#111111",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    } else {
+        modal.querySelector("#playon-remote-qr").innerHTML =
+            `<a href="${remoteUrl}" target="_blank" rel="noopener">Open remote pairing link</a>`;
+    }
+}
+
+async function startPlayONRemote() {
+    if (!playONRemoteWorkerReady()) {
+        playONRemoteToast("Set your deployed Remote Worker URL in script.js first");
+        return;
+    }
+
+    try {
+        const response = await fetch(`${PLAYON_REMOTE_WORKER_URL}/api/create`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client: "playon-player" })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+
+        playONRemoteRoom = result.room;
+        playONRemoteHostToken = result.hostToken;
+
+        const remoteUrl = new URL("remote.html", window.location.href);
+        remoteUrl.searchParams.set("room", result.room);
+        remoteUrl.searchParams.set("pin", result.pin);
+
+        showPlayONRemoteModal(result.room, result.pin, remoteUrl.href);
+
+        const wsUrl = PLAYON_REMOTE_WORKER_URL.replace(/^https:/, "wss:") +
+            `/ws?room=${encodeURIComponent(result.room)}&role=host&token=${encodeURIComponent(result.hostToken)}`;
+        playONRemoteSocket = new WebSocket(wsUrl);
+
+        playONRemoteSocket.addEventListener("open", () => {
+            playONRemoteSend({ type: "host", action: "ready" });
+            clearInterval(playONRemoteHeartbeat);
+            playONRemoteHeartbeat = setInterval(() => {
+                playONRemoteSend({ type: "ping" });
+            }, 25000);
+        });
+
+        playONRemoteSocket.addEventListener("message", event => {
+            let message;
+            try { message = JSON.parse(event.data); } catch (_) { return; }
+
+            if (message.type === "remoteConnected") {
+                const status = $("playon-remote-status");
+                if (status) status.textContent = "Phone connected ✓";
+                playONRemoteSend(playONRemoteState());
+                return;
+            }
+
+            if (message.type === "remoteDisconnected") {
+                const status = $("playon-remote-status");
+                if (status) status.textContent = "Phone disconnected";
+                return;
+            }
+
+            if (message.type === "command") {
+                handlePlayONRemoteCommand(message);
+            }
+        });
+
+        playONRemoteSocket.addEventListener("close", () => {
+            clearInterval(playONRemoteHeartbeat);
+            playONRemoteHeartbeat = null;
+            const status = $("playon-remote-status");
+            if (status) status.textContent = "Connection closed. Create a new pairing.";
+        });
+
+        playONRemoteSocket.addEventListener("error", () => {
+            playONRemoteToast("Remote connection error");
+        });
+
+    } catch (error) {
+        console.error("PlayON Remote setup failed:", error);
+        playONRemoteToast(`Could not create remote: ${error.message}`);
+    }
+}
+
+function handlePlayONRemoteCommand(message) {
+    const action = message.action;
+
+    switch (action) {
+        case "next":
+            nextChannel();
+            break;
+        case "previous":
+            previousChannel();
+            break;
+        case "play":
+            video.play().catch(() => playONRemoteToast("Press Play on the player once"));
+            break;
+        case "pause":
+            video.pause();
+            break;
+        case "toggle":
+            if (video.paused) video.play().catch(() => {});
+            else video.pause();
+            break;
+        case "mute":
+            video.muted = true;
+            break;
+        case "unmute":
+            video.muted = false;
+            break;
+        case "volumeUp":
+            video.volume = Math.min(1, Math.round((video.volume + 0.05) * 100) / 100);
+            break;
+        case "volumeDown":
+            video.volume = Math.max(0, Math.round((video.volume - 0.05) * 100) / 100);
+            break;
+        case "setVolume":
+            if (Number.isFinite(message.value)) {
+                video.volume = Math.max(0, Math.min(1, message.value));
+            }
+            break;
+        case "playIndex":
+            if (Number.isInteger(message.index) &&
+                message.index >= 0 && message.index < channelList.length) {
+                playChannel(message.index);
+            }
+            break;
+        case "searchChannels": {
+            const query = String(message.query || "").trim().toLowerCase().slice(0, 80);
+            const results = getActiveChannels()
+                .filter(item => item.name.toLowerCase().includes(query))
+                .slice(0, 40)
+                .map(item => ({ index: item.index, name: item.name }));
+            playONRemoteSend({ type: "channelResults", results, query });
+            return;
+        }
+        case "fullscreen":
+            // Browsers may reject fullscreen requests without a local user gesture.
+            enterPlayerFullscreen().catch(() => {});
+            setTimeout(() => {
+                if (!isPlayerFullscreen()) {
+                    playONRemoteToast("For security, tap Full Screen on the TV/PC once");
+                }
+            }, 500);
+            break;
+        case "disconnect":
+            playONRemoteSocket?.close(1000, "Remote requested disconnect");
+            break;
+        default:
+            return;
+    }
+
+    showPlayerNavigation();
+    setTimeout(publishPlayONRemoteState, 250);
+}
+
+function setupPlayONRemote() {
+    const topbar = document.querySelector(".topbar");
+    if (!topbar || $("playon-remote-connect")) return;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "playon-remote-connect";
+    button.textContent = "📱 Remote";
+    button.addEventListener("click", startPlayONRemote);
+
+    const live = topbar.querySelector(".header-live");
+    topbar.insertBefore(button, live || null);
+
+    video.addEventListener("play", publishPlayONRemoteState);
+    video.addEventListener("pause", publishPlayONRemoteState);
+    video.addEventListener("volumechange", publishPlayONRemoteState);
+    document.addEventListener("fullscreenchange", publishPlayONRemoteState);
+    window.addEventListener("beforeunload", () => {
+        try { playONRemoteSocket?.close(); } catch (_) {}
+    });
+}
+
+
 /* ==========================================
    INITIALIZATION
 ========================================== */
@@ -2163,6 +2454,7 @@ function initializePlayOn() {
 createCenterPlayButton();
 
 setupSoundToggle();
+setupPlayONRemote();
 
 loadSavedServers();
 
