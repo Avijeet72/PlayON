@@ -1460,6 +1460,79 @@ mediaRecoveryUsed = false;;
     }
 }
 
+/* ==========================================
+   PLAYON PREMIUM CHANNEL NAME OVERLAY
+========================================== */
+
+function showChannelNameOverlay(channel) {
+    const container = document.querySelector(".video-container");
+    if (!container || !channel) return;
+
+    let overlay = container.querySelector("#playon-channel-overlay");
+
+    if (!overlay) {
+        overlay = document.createElement("div");
+        overlay.id = "playon-channel-overlay";
+
+        Object.assign(overlay.style, {
+            position: "absolute",
+            top: "18px",
+            left: "18px",
+            zIndex: "30",
+            maxWidth: "75%",
+            padding: "11px 17px",
+            background: "rgba(12, 14, 20, 0.88)",
+            border: "1px solid rgba(255,255,255,0.13)",
+            borderLeft: "3px solid #e50914",
+            borderRadius: "7px",
+            color: "#ffffff",
+            fontSize: "15px",
+            fontWeight: "700",
+            letterSpacing: "0.3px",
+            fontFamily: "Inter, Arial, sans-serif",
+            boxShadow: "0 5px 22px rgba(0,0,0,0.35)",
+            backdropFilter: "blur(12px)",
+            WebkitBackdropFilter: "blur(12px)",
+            opacity: "0",
+            transform: "translateY(-8px)",
+            transition: "opacity 350ms ease, transform 350ms ease",
+            pointerEvents: "none",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap"
+        });
+
+        container.appendChild(overlay);
+    }
+
+    const name =
+        channel.name ||
+        channel.title ||
+        channel.channelName ||
+        channel.tvgName ||
+        "Channel";
+
+    overlay.textContent = String(name);
+
+    clearTimeout(overlay.hideTimer);
+
+    overlay.style.display = "block";
+    overlay.style.opacity = "0";
+    overlay.style.transform = "translateY(-8px)";
+
+    requestAnimationFrame(() => {
+        overlay.style.opacity = "1";
+        overlay.style.transform = "translateY(0)";
+    });
+
+    overlay.hideTimer = setTimeout(() => {
+        overlay.style.opacity = "0";
+        overlay.style.transform = "translateY(-8px)";
+    }, 3200);
+}
+
+
+
 function playChannel(index) {
     if (index < 0 || index >= channelList.length) return;
 
@@ -1467,10 +1540,14 @@ function playChannel(index) {
 
     if (!channel) return;
 
+    // Show premium channel name overlay
+    showChannelNameOverlay(channel);
+
     cancelFallback();
 
     const session = playbackSession;
-        // Remember the originally requested channel.
+
+    // Remember the originally requested channel.
     // Fallback must not change Next/Previous navigation.
     navigationChannelIndex = index;
     warmNextChannelConnection(index);
@@ -1485,6 +1562,7 @@ function playChannel(index) {
     startChannelAttempt(index, session);
     setTimeout(publishPlayONRemoteState, 350);
 }
+
 
 
 /* ==========================================
