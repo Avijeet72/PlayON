@@ -24,16 +24,20 @@ const DEFAULT_SERVERS = [
         name: "Server 3 - BDIX IPTV",
         url: "https://raw.githubusercontent.com/saeidrahmanbd/BDIX-IPTV/main/IPTV-Playlist.m3u"
     },
+   {
+        name: "Server 4 - Cartoon",
+        url: "https://raw.githubusercontent.com/Avijeet72/my-playlist/refs/heads/main/Eitv-cartoon.m3u"
+    },
     {
-        name: "Server 4 - BD IPTV",
+        name: "Server 5 - BD IPTV",
         url: "https://raw.githubusercontent.com/abusaeeidx/Mrgify-BDIX-IPTV/main/playlist.m3u"
     },
     {
-        name: "Server 5 - FreeHunter",
+        name: "Server 6 - FreeHunter",
         url: "https://raw.githubusercontent.com/ahan443/FreeHunter/6818129ff8cae015282f65acbf25dce1b927d673/uyycbr.m3u"
     },
     {
-        name: "Server 6 - SHIPTV",
+        name: "Server 7 - SHIPTV",
         url: "https://raw.githubusercontent.com/shiptv75/SHIPTV/c7d7b3488ce6dc137d5a4d5f246fd4562cd4af2a/playlist.m3u"
     }
 ];
