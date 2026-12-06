@@ -356,3 +356,35 @@ button:focus-visible {
 #playon-remote-toast{position:fixed;left:50%;bottom:24px;z-index:1000001;max-width:90vw;transform:translate(-50%,20px);padding:11px 16px;border:1px solid #3a4050;border-radius:9px;background:#191d26;color:#fff;font-size:12px;opacity:0;pointer-events:none;transition:.2s}
 #playon-remote-toast.visible{opacity:1;transform:translate(-50%,0)}
 @media(max-width:700px){#playon-remote-connect{padding:6px 7px;font-size:9px;margin-left:0}.playon-remote-card{padding:23px 15px 16px}.playon-remote-card h2{font-size:19px}}
+
+/* ==========================================
+   PLAYON CHANNEL NAME VISIBILITY FIX
+========================================== */
+
+#channels .channel {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+}
+
+#channels .channel .channel-title {
+    display: block !important;
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    color: #f3f4f7 !important;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+#channels .channel .channel-server {
+    display: block !important;
+    flex: 0 0 auto !important;
+    white-space: nowrap;
+}
